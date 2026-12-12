@@ -277,7 +277,7 @@ wheels = [
 
 [[package]]
 name = "interpreter-v2"
-version = "2.23.3"
+version = "2.23.4"
 source = { editable = "." }
 dependencies = [
     { name = "ctranslate2" },
