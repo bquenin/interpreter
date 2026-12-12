@@ -1,6 +1,16 @@
 """macOS permission checking and requesting."""
 
 import subprocess
+from collections.abc import Callable
+
+
+def request_camera_access(on_result: Callable[[bool], None]) -> None:
+    """Ask macOS to grant camera access and report the result on its callback thread."""
+    from AVFoundation import AVCaptureDevice, AVMediaTypeVideo
+
+    # Qt's request API looks for a usage description in Python's own Info.plist.
+    # AVFoundation lets macOS attribute the request to the app that launched the command.
+    AVCaptureDevice.requestAccessForMediaType_completionHandler_(AVMediaTypeVideo, on_result)
 
 
 def check_screen_recording() -> bool:
@@ -84,3 +94,8 @@ def open_accessibility_settings() -> None:
         ["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"],
         check=False,
     )
+
+
+def open_camera_settings() -> None:
+    """Open System Settings to the Camera pane."""
+    subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"], check=False)

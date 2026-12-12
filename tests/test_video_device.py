@@ -127,13 +127,17 @@ def test_config_omits_empty_video_device(tmp_path):
 
 
 def test_live_capture_from_attached_device(qapp):
-    """Live check, skipped unless a video device (capture card, webcam) is attached.
+    """Live check that requires an attached device and camera access.
 
     Run it with a device plugged in: uv run pytest tests/test_video_device.py -k live -s
     """
-    from PySide6.QtCore import QDeadlineTimer
+    from PySide6.QtCore import QCameraPermission, QDeadlineTimer, Qt
 
     from interpreter.capture.video_device import list_video_devices
+    from interpreter.permissions import is_macos
+
+    if is_macos() and qapp.checkPermission(QCameraPermission()) != Qt.PermissionStatus.Granted:
+        pytest.skip("grant macOS Camera access to the launcher before running the live test")
 
     devices = list_video_devices()
     if not devices:

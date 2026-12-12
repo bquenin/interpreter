@@ -30,8 +30,9 @@ dependencies = [
     "tqdm",
     # Logging
     "structlog>=24.0.0",
-    # macOS only - window capture
+    # macOS only - window capture and camera permissions
     "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-AVFoundation>=12.1; sys_platform == 'darwin'",
     # Windows only - window capture
     "pygetwindow>=0.0.9; sys_platform == 'win32'",
     # HWND-based capture (window_hwnd) landed upstream in 2.0

@@ -3,10 +3,11 @@
 import threading
 
 from PIL import ImageDraw
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QCameraPermission, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QFont, QImage, QKeySequence, QPixmap
 from PySide6.QtMultimedia import QMediaDevices
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QColorDialog,
     QComboBox,
@@ -77,6 +78,7 @@ MAX_FONT_SIZE = 72
 # Fixed processing interval (2 FPS)
 PROCESS_INTERVAL_MS = 500
 NO_SIGNAL_NOTICE_MS = 3000  # video device session without frames before the status bar says so
+CAMERA_ACCESS_HELP = "Allow camera access in System Settings → Privacy & Security → Camera."
 
 
 class MainWindow(QMainWindow):
@@ -85,6 +87,9 @@ class MainWindow(QMainWindow):
     # Signals for thread-safe hotkey handling
     hotkey_pressed = Signal()
     mode_switch_pressed = Signal()
+
+    # AVFoundation can finish a permission request off the GUI thread.
+    _camera_access_result = Signal(bool, object)
 
     # Results of background endpoint queries (list of models, or (translation, ms)); str = error
     _llm_models_result = Signal(object)
@@ -118,6 +123,8 @@ class MainWindow(QMainWindow):
         # Video device sessions are banner only; the user's mode is restored afterwards
         self._banner_only = False
         self._mode_before_video: OverlayMode | None = None
+        self._camera_request_pending = False
+        self._camera_access_result.connect(self._on_camera_access_result, Qt.ConnectionType.QueuedConnection)
         # Consecutive processing ticks without a frame (a capture card with the console off)
         self._frames_missing = 0
         self._waiting_for_signal = False
@@ -1080,6 +1087,16 @@ class MainWindow(QMainWindow):
         self._accessibility_btn.clicked.connect(self._on_request_accessibility)
         status_layout.addWidget(self._accessibility_btn, row, 2)
 
+        row += 1
+        status_layout.addWidget(QLabel("Camera:"), row, 0)
+        self._camera_status = QLabel()
+        status_layout.addWidget(self._camera_status, row, 1)
+        self._camera_grant_btn = QPushButton("Grant")
+        self._camera_grant_btn.setFixedWidth(80)
+        self._camera_grant_btn.clicked.connect(self._on_request_camera)
+        status_layout.addWidget(self._camera_grant_btn, row, 2)
+        QApplication.instance().applicationStateChanged.connect(self._update_camera_permission_status)
+
         # Initial permission check
         self._update_permissions_status()
 
@@ -1108,6 +1125,16 @@ class MainWindow(QMainWindow):
             set_role(self._accessibility_status, "status-error")
             self._accessibility_btn.setVisible(True)
 
+        self._update_camera_permission_status()
+
+    def _update_camera_permission_status(self) -> Qt.PermissionStatus:
+        status = QApplication.instance().checkPermission(QCameraPermission())
+        granted = status == Qt.PermissionStatus.Granted
+        self._camera_status.setText("✓ Granted" if granted else "✗ Required for video devices")
+        set_role(self._camera_status, "status-ok" if granted else "status-error")
+        self._camera_grant_btn.setVisible(not granted)
+        return status
+
     def _on_request_screen_recording(self):
         """Handle Screen Recording grant button click."""
         # Try to request permission (triggers system dialog if first time)
@@ -1127,6 +1154,9 @@ class MainWindow(QMainWindow):
 
         # Update status after a short delay
         QTimer.singleShot(500, self._update_permissions_status)
+
+    def _on_request_camera(self):
+        self._request_camera_access()
 
     def _load_models(self):
         """Start worker thread and load OCR/translation models."""
@@ -1348,13 +1378,18 @@ class MainWindow(QMainWindow):
 
     def _start_capture(self):
         """Start capturing the selected source."""
+        if self._camera_request_pending:
+            return
         kind, value = self._window_combo.currentData() or (None, None)
         if kind == "portal":
             self._start_wayland_capture()
             return
         if kind == "device":
             id_text, name = value
-            self._start_video_capture(name, id_text)
+            if is_macos():
+                self._request_camera_access((name, id_text))
+            else:
+                self._start_video_capture(name, id_text)
             return
         if kind != "window" or value >= len(self._windows_list):
             self.statusBar().showMessage("No source selected")
@@ -1410,6 +1445,57 @@ class MainWindow(QMainWindow):
 
         # Show overlay
         self._show_overlay()
+
+    def _request_camera_access(self, source: tuple[str, str] | None = None):
+        """Request Camera access, then start capture if a source was selected for capture."""
+        from ..permissions.macos import open_camera_settings, request_camera_access
+
+        if self._camera_request_pending:
+            return
+
+        status = self._update_camera_permission_status()
+        if status == Qt.PermissionStatus.Granted:
+            if source is not None:
+                self._start_video_capture(*source)
+            return
+        if status == Qt.PermissionStatus.Denied:
+            self.statusBar().showMessage(CAMERA_ACCESS_HELP)
+            if source is None:
+                open_camera_settings()
+            return
+
+        self._camera_request_pending = True
+        self._camera_grant_btn.setEnabled(False)
+        if source is not None:
+            self._start_btn.setEnabled(False)
+        self.statusBar().showMessage("Waiting for macOS camera permission…")
+
+        # PyObjC needs a Python function to construct the AVFoundation completion block.
+        def on_result(granted: bool):
+            self._camera_access_result.emit(granted, source)
+
+        try:
+            request_camera_access(on_result)
+        except Exception as e:
+            logger.exception("camera permission request failed", error=str(e))
+            self._on_camera_access_result(False, source)
+            self.statusBar().showMessage("Could not request Camera access. See the log for details.")
+
+    @Slot(bool, object)
+    def _on_camera_access_result(self, granted: bool, source: tuple[str, str] | None):
+        if not self._camera_request_pending:
+            return
+        self._camera_request_pending = False
+        self._camera_grant_btn.setEnabled(True)
+        self._update_camera_permission_status()
+        if source is not None:
+            self._start_btn.setEnabled(True)
+        if not granted:
+            self.statusBar().showMessage(CAMERA_ACCESS_HELP)
+        elif source is not None:
+            self._start_video_capture(*source)
+        else:
+            self.statusBar().showMessage("Camera access granted.")
 
     def _start_video_capture(self, name: str, id_text: str = ""):
         """Start capturing a video device (capture card, webcam), by id when known, else by name."""
@@ -2063,6 +2149,7 @@ class MainWindow(QMainWindow):
 
     def cleanup(self):
         """Clean up resources before closing."""
+        self._camera_request_pending = False
         self._stop_capture()
         self._keyboard_listener.stop()
         self._process_worker.stop()

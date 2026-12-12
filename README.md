@@ -96,7 +96,7 @@ This opens the GUI where you can select a window to capture and configure all se
 
 The source list also shows video devices (capture cards, webcams). Pick your card there to translate a console game without going through OBS: the console plays on the TV through the card's passthrough, and the banner with the translation floats on the PC screen. Video sources are banner mode only, since there is no window on screen to draw over. Exclusion zones and the OCR confidence are remembered per device, like they are per window.
 
-On macOS the first capture triggers the camera permission prompt for the terminal that launched Interpreter.
+On macOS, webcams and capture cards require Camera permission. Click **Grant** next to **Camera**, or select a video device and click **Start Capture**. If access was denied, the **Grant** button opens **System Settings → Privacy & Security → Camera**, where you can enable access for the app that launched Interpreter, usually your terminal. If your launcher cannot request Camera access, try starting `interpreter-v2` from Terminal.app.
 
 ## Overlay Modes
 
