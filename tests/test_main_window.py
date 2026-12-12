@@ -15,7 +15,7 @@ def capture_window(qapp, monkeypatch):
     """Capture controls and a real processing worker, without loading any models."""
     from unittest.mock import MagicMock
 
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import Qt, QTimer
     from PySide6.QtWidgets import QMainWindow
 
     from interpreter.config import OverlayMode
@@ -25,6 +25,8 @@ def capture_window(qapp, monkeypatch):
     win._config = Config()
     win._capturing = False
     win._capture_generation = 0
+    win._camera_request_pending = False
+    win._camera_access_result.connect(win._on_camera_access_result, Qt.ConnectionType.QueuedConnection)
     win._paused = False
     win._mode = OverlayMode.BANNER
     win._capture = None
@@ -77,6 +79,113 @@ def test_failed_capture_start_releases_partial_source(capture_window, monkeypatc
         assert not win._process_timer.isActive()
         assert win._start_btn.isEnabled()
         assert win.statusBar().currentMessage() == "Capture failed: source unavailable"
+
+
+@pytest.fixture
+def camera_window(capture_window, qapp, monkeypatch):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QGridLayout, QWidget
+
+    from interpreter.gui import main_window as module
+
+    win = capture_window
+    win._window_combo = QComboBox()
+    win._window_combo.addItem("Card", ("device", ("usb#1", "Card")))
+    state = SimpleNamespace(permission=Qt.PermissionStatus.Undetermined)
+    monkeypatch.setattr(module, "is_macos", lambda: True)
+    monkeypatch.setattr(module, "check_screen_recording", lambda: False)
+    monkeypatch.setattr(module, "check_accessibility", lambda: False)
+    monkeypatch.setattr(qapp, "checkPermission", lambda _: state.permission)
+    win._setup_permissions_ui(QGridLayout(QWidget(win)))
+    return win, state
+
+
+@pytest.mark.parametrize("granted", [True, False])
+def test_macos_capture_uses_existing_camera_permission(camera_window, monkeypatch, granted):
+    from unittest.mock import Mock
+
+    from PySide6.QtCore import Qt
+
+    from interpreter.permissions import macos
+
+    win, state = camera_window
+    state.permission = Qt.PermissionStatus.Granted if granted else Qt.PermissionStatus.Denied
+    request = Mock()
+    monkeypatch.setattr(macos, "request_camera_access", request)
+    settings = Mock()
+    monkeypatch.setattr(macos, "open_camera_settings", settings)
+    start = Mock()
+    monkeypatch.setattr(win, "_start_video_capture", start)
+
+    win._start_capture()
+
+    request.assert_not_called()
+    settings.assert_not_called()
+    if granted:
+        start.assert_called_once_with("Card", "usb#1")
+        assert win._camera_status.text() == "✓ Granted"
+        assert win._camera_grant_btn.isHidden()
+    else:
+        start.assert_not_called()
+        assert "Privacy & Security → Camera" in win.statusBar().currentMessage()
+        win._camera_grant_btn.click()
+        settings.assert_called_once()
+        request.assert_not_called()
+
+
+@pytest.mark.parametrize("granted", [True, False])
+@pytest.mark.parametrize("start_capture", [True, False])
+def test_macos_camera_permission_prompt(camera_window, qapp, monkeypatch, granted, start_capture):
+    import inspect
+    from threading import Thread
+    from unittest.mock import Mock
+
+    from PySide6.QtCore import Qt
+
+    from interpreter.permissions import macos
+
+    win, state = camera_window
+    request = Mock()
+    monkeypatch.setattr(macos, "request_camera_access", request)
+    start = Mock()
+    monkeypatch.setattr(win, "_start_video_capture", start)
+
+    if start_capture:
+        win._start_capture()
+    else:
+        win._camera_grant_btn.click()
+    win._start_capture()
+
+    request.assert_called_once()
+    start.assert_not_called()
+    assert win._start_btn.isEnabled() != start_capture
+    assert not win._camera_grant_btn.isEnabled()
+    assert not win._process_timer.isActive()
+
+    callback = request.call_args.args[0]
+    assert inspect.isfunction(callback)
+    state.permission = Qt.PermissionStatus.Granted if granted else Qt.PermissionStatus.Denied
+    completion = Thread(target=callback, args=(granted,))
+    completion.start()
+    completion.join(5)
+    assert not completion.is_alive()
+    start.assert_not_called()
+    qapp.processEvents()
+
+    assert win._start_btn.isEnabled()
+    if granted:
+        assert win._camera_status.text() == "✓ Granted"
+        assert win._camera_grant_btn.isHidden()
+        if start_capture:
+            start.assert_called_once_with("Card", "usb#1")
+        else:
+            start.assert_not_called()
+    else:
+        start.assert_not_called()
+        assert win._camera_grant_btn.isEnabled()
+        assert "Privacy & Security → Camera" in win.statusBar().currentMessage()
 
 
 def test_capture_read_failure_stops_source(capture_window):
