@@ -6,7 +6,7 @@
 
 - Benchmark commit: `d33bae53656f04cbe0dcebecdfacba477026e14c`
 - Corpus fingerprint: `8b03090234f41ce82ee737030dd0590674bb005acc1dc74b650ef9aa810b8d31`
-- Workload: 268 independent `screen` pairs plus 136 `normalized` diagnostics; two warm-ups and three timed calls per model/sample
+- Workload: 268 independent `screen` pairs plus 136 `normalized` diagnostics; two warm-up calls per model and three timed calls per model/sample
 - Hardware: NVIDIA GeForce RTX 4070 Ti, Windows 11, Python 3.12.12; every model and COMET ran on CUDA
 - Metrics: SacreBLEU 2.5.1 chrF++/BLEU and pinned `Unbabel/wmt22-comet-da` revision `2760a223ac957f30acfb18c8aa649b01cf1d75f2`
 - Statistical test: paired 10,000-resample bootstrap over the 268 screen pairs, seed 1729
@@ -86,7 +86,7 @@ The public corpora may overlap model training data, most references come from on
 
 - Benchmark commit: `ea5d934` (adds the `ollama` adapter; corpus and metrics unchanged)
 - Corpus fingerprint: `8b03090234f41ce82ee737030dd0590674bb005acc1dc74b650ef9aa810b8d31` (same as the August run)
-- Workload: 268 `screen` pairs plus 136 `normalized` diagnostics; two warm-ups and three timed calls per model/sample
+- Workload: 268 `screen` pairs plus 136 `normalized` diagnostics; two warm-up calls per model and three timed calls per model/sample
 - Hardware: NVIDIA GeForce RTX 4070 Ti (12 GB), Windows 11, Ollama 0.33.3; both candidates fully resident on the GPU (49/49 layers offloaded), production on CUDA
 - Candidates run through the exact application path (`src/interpreter/llm_translate.py`): application system prompt, Ollama native `/api/chat`, thinking disabled, temperature 0, fixed seed, no context replay
 - Pins: Sugoi 14B Ultra GGUF Q4_K_M (Hugging Face `d8dd836bf519a604530779cbf5ce13ffb35c3eeb`, Ollama manifest `e4afea968d86…`), gemma3:12b Q4_K_M (Ollama manifest `f4031aab637d…`)
@@ -151,13 +151,13 @@ What this run does establish is the recommendation for the optional LLM-endpoint
 
 # Addendum — Rikai 3.3B, 2026-12-28
 
-**Decision: Rikai 3.3B becomes the low-VRAM recommendation for the optional LLM-endpoint engine. Sugoi V4 stays the built-in default and Sugoi 14B Ultra stays the main recommendation.** The model's author reported in [#286](https://github.com/bquenin/interpreter/issues/286) that it ties Sugoi 14B Ultra on this benchmark. This run confirms it: the paired difference is indistinguishable from zero under both metrics, at 23% of the size.
+**Decision: Rikai 3.3B becomes the low-VRAM recommendation for the optional LLM-endpoint engine. Sugoi V4 stays the built-in default and Sugoi 14B Ultra stays the main recommendation.** The model's author reported in [#286](https://github.com/bquenin/interpreter/issues/286) that it ties Sugoi 14B Ultra on this benchmark. This run reproduces the author's scores closely and detects no difference between the two models under either metric, at 23% of the size. The direct comparison is formally inconclusive: its confidence interval still allows a gap of about 3 chrF++ either way.
 
 ## Run identity
 
 - Benchmark commit: `1fc0675` plus registry entries for the two new models (corpus, runner and metrics unchanged)
 - Corpus fingerprint: `8b03090234f41ce82ee737030dd0590674bb005acc1dc74b650ef9aa810b8d31` (same as both earlier runs)
-- Workload: 268 `screen` pairs plus 136 `normalized` diagnostics; two warm-ups and three timed calls per model/sample
+- Workload: 268 `screen` pairs plus 136 `normalized` diagnostics; two warm-up calls per model and three timed calls per model/sample
 - Hardware: **Apple M4 Max (64 GB), macOS 26.7.5**, Ollama 0.33.3 with the Ollama models on the GPU; production on the CPU, running alongside them. Latencies are not comparable with the RTX 4070 Ti runs above.
 - Pins: Rikai 3.3B alpha GGUF Q4_K_M (Hugging Face `081f03f22f4d6189709beadd84bb00a17723af38`, Ollama manifest `ed58a180c7ee…`), Sugoi 14B Ultra as in the September run
 - CAT-Translate 3.3B is the model Rikai was fine-tuned from, run as a control. The public Q4_K_M GGUF used (`Sundowner123/cat-translate-3.3b-gguf`) declares the wrong tokenizer type, so its weights were repackaged locally with Rikai's tokenizer metadata (identical vocabulary). That build is not published, so it is not in `models.json`.
