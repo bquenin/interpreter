@@ -146,3 +146,72 @@ Despite temperature 0 and a fixed seed, Ollama produced more than one distinct o
 Neither candidate is promotion-ready as a replacement default, and neither could be: a 4.5x p95 latency ratio, 7 to 8x artifact size, the nondeterminism above, and the unchanged evidence gates (0 independently verified references, 0 blind judgments, no private holdout, no completed license review) all block. Sugoi 14B Ultra is Apache-2.0, so its license review is the easy one.
 
 What this run does establish is the recommendation for the optional LLM-endpoint engine: a user with roughly 10 GB of VRAM who runs `ollama pull hf.co/sugoitoolkit/Sugoi-14B-Ultra-GGUF:Q4_K_M` gets a large, consistent quality gain over the built-in model at about 0.3 s per line. The next defensible steps remain independent bilingual reference review and a blind A/B test, now with Sugoi 14B Ultra as the candidate worth spending that effort on.
+
+---
+
+# Addendum — Rikai 3.3B, 2026-12-28
+
+**Decision: Rikai 3.3B becomes the low-VRAM recommendation for the optional LLM-endpoint engine. Sugoi V4 stays the built-in default and Sugoi 14B Ultra stays the main recommendation.** The model's author reported in [#286](https://github.com/bquenin/interpreter/issues/286) that it ties Sugoi 14B Ultra on this benchmark. This run confirms it: the paired difference is indistinguishable from zero under both metrics, at 23% of the size.
+
+## Run identity
+
+- Benchmark commit: `1fc0675` plus registry entries for the two new models (corpus, runner and metrics unchanged)
+- Corpus fingerprint: `8b03090234f41ce82ee737030dd0590674bb005acc1dc74b650ef9aa810b8d31` (same as both earlier runs)
+- Workload: 268 `screen` pairs plus 136 `normalized` diagnostics; two warm-ups and three timed calls per model/sample
+- Hardware: **Apple M4 Max (64 GB), macOS 26.7.5**, Ollama 0.33.3 with the Ollama models on the GPU; production on the CPU, running alongside them. Latencies are not comparable with the RTX 4070 Ti runs above.
+- Pins: Rikai 3.3B alpha GGUF Q4_K_M (Hugging Face `081f03f22f4d6189709beadd84bb00a17723af38`, Ollama manifest `ed58a180c7ee…`), Sugoi 14B Ultra as in the September run
+- CAT-Translate 3.3B is the model Rikai was fine-tuned from, run as a control. The public Q4_K_M GGUF used (`Sundowner123/cat-translate-3.3b-gguf`) declares the wrong tokenizer type, so its weights were repackaged locally with Rikai's tokenizer metadata (identical vocabulary). That build is not published, so it is not in `models.json`.
+- COMET ran on the CPU with PyTorch's MPS backend hidden, because `unbabel-comet` 2.2.7 otherwise fails on Apple Silicon
+
+Production reproduced its earlier scores exactly (25.63 chrF++, 0.6068 COMET). Sugoi 14B Ultra moved slightly from the September run (37.62 to 37.77 chrF++, 0.7243 to 0.7258 COMET), so the comparison below uses this run's Sugoi 14B Ultra output.
+
+## Primary screen-track result
+
+| Model | chrF++ | Paired chrF++ delta (95% CI) | COMET | Paired COMET delta (95% CI) | Median / p95 | Wins / losses / ties | Artifact |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Production Sugoi V4 (CPU) | 25.63 | — | 0.6068 | — | 337 / 2,020 ms | — | 1.03 GiB |
+| Sugoi 14B Ultra Q4_K_M | 37.77 | +12.14 [+8.91, +15.47] | 0.7258 | +0.1190 [+0.0980, +0.1404] | 357 / 1,398 ms | 187 / 66 / 15 | 8.37 GiB |
+| Rikai 3.3B Q4_K_M | 38.20 | +12.57 [+9.33, +15.95] | 0.7249 | +0.1181 [+0.0978, +0.1389] | 146 / 593 ms | 177 / 70 / 21 | 1.92 GiB |
+| CAT-Translate 3.3B Q4_K_M | 35.50 | +9.87 [+6.87, +12.89] | 0.7081 | +0.1012 [+0.0788, +0.1238] | 164 / 594 ms | 171 / 86 / 11 | 1.92 GiB |
+
+Rikai against Sugoi 14B Ultra directly: +0.43 chrF++ [−2.36, +3.21], −0.0009 COMET [−0.0170, +0.0148], 128 wins, 112 losses, 28 ties.
+
+Mean screen chrF++ delta against production by game:
+
+| Game | Sugoi 14B Ultra | Rikai 3.3B |
+|---|---:|---:|
+| Dragon Slayer: The Legend of Heroes | +1.91 | +5.64 |
+| Famicom Detective Club: The Girl Who Stands Behind | +12.94 | +10.04 |
+| Famicom Detective Club: The Missing Heir | +11.40 | +14.98 |
+| Shin Onigashima | +13.38 | +12.57 |
+| Yūyūki | +30.58 | +26.65 |
+| Metal Slader Glory: Director's Cut | +0.56 | +5.19 |
+| Phantasy Star | +14.56 | +11.45 |
+| Time Twist | +20.29 | +19.98 |
+
+Normalized diagnostic: production 42.86 chrF++ / 0.7808 COMET, Sugoi 14B Ultra 46.20 / 0.8065, Rikai 48.90 / 0.8155, CAT-Translate 46.61 / 0.8020.
+
+## With the application's default context
+
+The benchmark sends each line alone, but the application replays the previous three. As an extra check outside the committed runner, the 188 dialogue samples were rerun after translating up to three real preceding lines from the same script (156 samples had all three).
+
+| Model | chrF++ without / with context | COMET without / with context |
+|---|---:|---:|
+| Sugoi 14B Ultra | 36.93 / 37.72 | 0.7193 / 0.7292 |
+| Rikai 3.3B | 36.65 / 39.32 | 0.7206 / 0.7467 |
+
+With context, Rikai minus Sugoi 14B Ultra is +1.60 chrF++ [−0.60, +3.84] and +0.0175 COMET [+0.0045, +0.0297].
+
+## Known weaknesses
+
+- **Prompt leakage.** Without context, 5 of 268 screen outputs repeat or absorb the system prompt (`ふるいいえです`, "It's an old house", became "It's a retro video game."). Sugoi 14B Ultra had none. None of the 188 dialogue outputs did so with context, but the first line of a session has no context.
+- **Romaji instead of English.** A heuristic count finds about 26 of 268 screen outputs left in romaji, against 10 for Sugoi 14B Ultra and 47 for production. Short kana words and Phantasy Star's all-katakana text are hit hardest.
+- The model card's own short prompt removes the prompt leakage, but not the romaji (31 of 268), and does not significantly change either score.
+- Numeric-token preservation was 12/19, against 13/19 for Sugoi 14B Ultra and 15/19 for production, so Rikai trips the no-regression check on this small slice.
+- It translates only between Japanese and English.
+
+Rikai completed 1,212 measured calls with zero errors, empty outputs, Japanese-script leakage or nondeterministic samples.
+
+## Limits of this evidence
+
+Overlap between the model's training data and these public scripts cannot be ruled out. Nothing here points to memorization: no output on the 69 long screen samples reaches 70 chrF++, and most of the gain over CAT-Translate is on short lines and menus. The evidence gates are unchanged (0 independently verified references, 0 blind judgments, no private holdout, no completed license review), so it is not promotion-ready as a built-in default. Speed and VRAM use on the RTX 4070 Ti have not been measured.

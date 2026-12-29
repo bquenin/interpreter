@@ -32,7 +32,7 @@ No synthetic text or generated screenshots are accepted. Downloaded source files
 
 ## Models
 
-`models.json` pins every Hugging Face repository to a full revision, pins the two Ollama models to their manifest digests, and pins each candidate's benchmark packages. The default overnight matrix is:
+`models.json` pins every Hugging Face repository to a full revision, pins the Ollama models to their manifest digests, and pins each candidate's benchmark packages. The default overnight matrix is:
 
 | ID | Model | Parameters/artifacts | Inference profile |
 |---|---|---|---|
@@ -46,7 +46,9 @@ No synthetic text or generated screenshots are accepted. Downloaded source files
 
 [TranslateGemma 4B](https://huggingface.co/google/translategemma-4b-it) is also registered and supported, but is excluded from the default matrix because its Gemma license must first be accepted on Hugging Face. Pass it explicitly after setting `HF_TOKEN`.
 
-The two `ollama` candidates measure what a user gets from the application's **LLM endpoint** engine: the exact `src/interpreter/llm_translate.py` path with the application's system prompt, Ollama's native API, thinking disabled, temperature 0 and a fixed seed. Context replay is disabled because corpus pairs are independent. They need a running Ollama server (default `http://127.0.0.1:11434`, override with `INTERPRETER_OLLAMA_URL`) with the model already pulled; the adapter refuses to run if the pulled model's manifest digest differs from the `ollama_digest` pin, and it records the server version, quantization and placement (GPU, CPU or split) in the report. Ollama decides device placement, so `--device` must stay `auto` for them. If the server is not running, the matrix marks them failed and continues with the other candidates.
+[Rikai 3.3B alpha](https://huggingface.co/rikai-translate/Rikai-Japanese-English-Translation-3.3B-alpha-GGUF) Q4_K_M (`rikai-3.3b-q4`, 3.4B/about 1.9 GiB GGUF, via Ollama) is registered too, but is not in the default matrix. Pull it with Ollama and pass `--candidate rikai-3.3b-q4`.
+
+The `ollama` candidates measure what a user gets from the application's **LLM endpoint** engine: the exact `src/interpreter/llm_translate.py` path with the application's system prompt, Ollama's native API, thinking disabled, temperature 0 and a fixed seed. Context replay is disabled because corpus pairs are independent. They need a running Ollama server (default `http://127.0.0.1:11434`, override with `INTERPRETER_OLLAMA_URL`) with the model already pulled; the adapter refuses to run if the pulled model's manifest digest differs from the `ollama_digest` pin, and it records the server version, quantization and placement (GPU, CPU or split) in the report. Ollama decides device placement, so `--device` must stay `auto` for them. If the server is not running, the matrix marks them failed and continues with the other candidates.
 
 The transformer environments use the pinned CUDA 12.8 PyTorch index. QuickMT includes the same pip CUDA runtime packages the application uses for CTranslate2. Each candidate runs in a separate `uv --isolated --no-project` environment and a separate ignored Hugging Face cache, so the benchmark never edits the application environment or lock file. The report records the resolved revision, SHA-256 of every loaded artifact, package versions, actual device/dtype, peak PyTorch GPU allocation, application source hashes, and Git state.
 
