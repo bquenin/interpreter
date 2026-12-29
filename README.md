@@ -123,7 +123,11 @@ Sugoi V4 is the built-in default and needs no setup. If you want to try a larger
    ```bash
    ollama pull hf.co/sugoitoolkit/Sugoi-14B-Ultra-GGUF:Q4_K_M
    ```
-   On the project's benchmark it scores +12 chrF++ over the built-in Sugoi V4 across every game (see `benchmark/translation/RESULTS.md`). With less VRAM, `gemma3:4b` (3.3 GB) is roughly on par with the built-in model; anything under 2B mostly outputs romaji or nonsense.
+   On the project's benchmark it scores +12 chrF++ over the built-in Sugoi V4 across every game (see `benchmark/translation/RESULTS.md`). With less VRAM, use Rikai 3.3B (MIT), a 2 GB Japanese-English model that scores about the same as Sugoi 14B Ultra on that benchmark:
+   ```bash
+   ollama pull hf.co/rikai-translate/Rikai-Japanese-English-Translation-3.3B-alpha-GGUF:Q4_K_M
+   ```
+   Keep the default context lines with it: without context it sometimes repeats the prompt instead of translating. It is also more likely than Sugoi 14B Ultra to leave short or all-katakana lines in romaji, and it only handles Japanese and English. Anything under 2B mostly outputs romaji or nonsense.
 2. In Interpreter, set **Engine** to *LLM endpoint*, keep the provider on *Ollama* and the URL on `http://127.0.0.1:11434`, click **Refresh** and pick the model.
 3. Click **Test**. It translates a sample line and shows the round-trip time. Then click **Apply**; the translation engine reloads without interrupting capture.
 
