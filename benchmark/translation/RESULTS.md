@@ -214,4 +214,13 @@ Rikai completed 1,212 measured calls with zero errors, empty outputs, Japanese-s
 
 ## Limits of this evidence
 
-Overlap between the model's training data and these public scripts cannot be ruled out. Nothing here points to memorization: no output on the 69 long screen samples reaches 70 chrF++, and most of the gain over CAT-Translate is on short lines and menus. The evidence gates are unchanged (0 independently verified references, 0 blind judgments, no private holdout, no completed license review), so it is not promotion-ready as a built-in default. Speed and VRAM use on the RTX 4070 Ti have not been measured.
+The model's author checked the training data against the scripts in `sources.json` and [reports](https://github.com/bquenin/interpreter/issues/286) that none were used, apart from a small crossover on common phrases. That has not been verified independently, but nothing here points to memorization: no output on the 69 long screen samples reaches 70 chrF++, and most of the gain over CAT-Translate is on short lines and menus. The evidence gates are unchanged (0 independently verified references, 0 blind judgments, no private holdout, no completed license review), so it is not promotion-ready as a built-in default. Speed and VRAM use on the RTX 4070 Ti have not been measured.
+
+## Rerun on the 30 December build
+
+The author updated the GGUF on 2026-12-30 to fix line breaks and tabs in llama.cpp. `models.json` now pins that build (Hugging Face `d734e2ac3911d6544adc72e4a7806d435df4dda7`, Ollama manifest `d8779288936a…`), because the Ollama tag only serves the latest one. The results above are from the previous build and still apply:
+
+- All 291 weight tensors are identical. Only the line break and tab vocabulary entries and the embedded chat template changed, and Ollama uses its own template.
+- Both builds were rerun on the same machine and gave identical output on all 404 samples, so the scores, prompt leakage and romaji counts are unchanged. Production and Sugoi 14B Ultra also reproduced their scores above.
+- With context, 187 of 188 dialogue outputs are identical and the scores round to the same values (39.32 chrF++, 0.7467 COMET).
+- The application collapses whitespace in OCR text and no benchmark sample contains a line break or tab, so the fix matters mainly for multi-line custom prompts and for earlier multi-line translations replayed as context.
