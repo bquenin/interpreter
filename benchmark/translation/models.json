@@ -176,9 +176,9 @@
       "label": "Rikai 3.3B alpha GGUF Q4_K_M via Ollama",
       "adapter": "ollama",
       "repo_id": "rikai-translate/Rikai-Japanese-English-Translation-3.3B-alpha-GGUF",
-      "revision": "081f03f22f4d6189709beadd84bb00a17723af38",
+      "revision": "d734e2ac3911d6544adc72e4a7806d435df4dda7",
       "ollama_model": "hf.co/rikai-translate/Rikai-Japanese-English-Translation-3.3B-alpha-GGUF:Q4_K_M",
-      "ollama_digest": "ed58a180c7ee1d9ccaca92b30f415c4698605efb025a2ad7a4ecb51e4aa0474e",
+      "ollama_digest": "d8779288936a670ed84d003b60124e0acb41bd307bc7ddd1cba45b29b6c74820",
       "license": "MIT",
       "deployment_status": "user_supplied_runtime",
       "packages": [
