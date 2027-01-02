@@ -63,16 +63,23 @@ def get_window_list() -> list[dict]:
 
     for window in window_list:
         window_id = window.get(CG.kCGWindowNumber)
-        title = window.get(CG.kCGWindowName, "")
-        owner = window.get(CG.kCGWindowOwnerName, "")
+        title = window.get(CG.kCGWindowName) or ""
+        owner = window.get(CG.kCGWindowOwnerName) or ""
         owner_pid = window.get(CG.kCGWindowOwnerPID, 0)
         bounds = window.get(CG.kCGWindowBounds, {})
+        width = int(bounds.get("Width", 0))
+        height = int(bounds.get("Height", 0))
 
-        # Only include normal application windows (layer 0) with a title
-        # Exclude our own windows (by PID or by title)
+        # Only include normal, non-empty application windows (layer 0).
+        # Exclude our own windows (by PID or by title).
         layer = window.get(CG.kCGWindowLayer, -1)
-        if layer != 0 or not title or owner_pid == own_pid or title == "Interpreter":
+        if layer != 0 or owner_pid == own_pid or title == "Interpreter" or width <= 0 or height <= 0:
             continue
+
+        # Keep nameless windows (e.g., games with an empty title) selectable by
+        # labeling them with the owning app name and window ID, matching Windows.
+        if not title.strip():
+            title = f"{owner} ({hex(window_id)})" if owner else f"[Untitled window {hex(window_id)}]"
 
         windows.append(
             {
@@ -82,8 +89,8 @@ def get_window_list() -> list[dict]:
                 "bounds": {
                     "x": int(bounds.get("X", 0)),
                     "y": int(bounds.get("Y", 0)),
-                    "width": int(bounds.get("Width", 0)),
-                    "height": int(bounds.get("Height", 0)),
+                    "width": width,
+                    "height": height,
                 },
             }
         )
