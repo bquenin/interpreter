@@ -284,7 +284,7 @@ def get_window_list() -> list[dict]:
 
 
 def find_window_by_title(title_substring: str) -> dict | None:
-    """Find a window by partial title match.
+    """Find a window by title, preferring an exact match over a partial one.
 
     Args:
         title_substring: Substring to search for in window titles.
@@ -294,6 +294,11 @@ def find_window_by_title(title_substring: str) -> dict | None:
     """
     title_lower = title_substring.lower()
     windows = get_window_list()
+
+    # An exact title wins: untitled windows are labeled "<app> (0x...)", which contains the app's own title
+    for window in windows:
+        if window["title"].lower() == title_lower:
+            return window
 
     for window in windows:
         if title_lower in window["title"].lower():

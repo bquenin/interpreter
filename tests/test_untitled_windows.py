@@ -6,6 +6,8 @@ import types
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 
 def _load_macos_with_fake_quartz(monkeypatch, windows):
     fake_cg = types.SimpleNamespace(
@@ -210,3 +212,21 @@ def test_linux_x11_includes_untitled_windows_with_fallback_label(monkeypatch):
         "[Untitled window 0x202]",
         "Named",
     ]
+
+
+@pytest.mark.parametrize("platform", ["macos", "linux_x11"])
+def test_find_window_by_title_prefers_exact_title(monkeypatch, platform):
+    if platform == "macos":
+        module = _load_macos_with_fake_quartz(monkeypatch, [])
+    else:
+        module = _load_linux_x11_with_fake_xlib(monkeypatch)
+    windows = [
+        {"id": 1, "title": "Log", "owner": "RetroArch"},
+        {"id": 2, "title": "RetroArch (0x2)", "owner": "RetroArch"},
+        {"id": 3, "title": "RetroArch", "owner": "RetroArch"},
+    ]
+    monkeypatch.setattr(module, "get_window_list", lambda: windows)
+
+    assert module.find_window_by_title("retroarch")["id"] == 3
+    assert module.find_window_by_title("(0x2)")["id"] == 2
+    assert module.find_window_by_title("missing") is None
