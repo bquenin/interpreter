@@ -72,6 +72,18 @@ def _get_window_title(disp: display.Display, window) -> str:
     return ""
 
 
+def _get_window_class(window) -> str | None:
+    """Get the WM_CLASS label for an X11 window, or None if unavailable."""
+    try:
+        wm_class = window.get_wm_class()
+        if wm_class:
+            # Prefer class_name (index 1) over instance_name (index 0)
+            return wm_class[1] or wm_class[0] or None
+    except BadWindow:
+        pass
+    return None
+
+
 def _get_window_geometry(window) -> dict | None:
     """Get window geometry in absolute screen coordinates."""
     try:
@@ -149,8 +161,11 @@ def _enumerate_windows(disp: display.Display) -> list[dict]:
             title = _get_window_title(disp, child)
             geom = _get_window_geometry(child)
 
-            # Only include windows with a title and reasonable size
-            if title and geom and geom["width"] > 1 and geom["height"] > 1:
+            # Include windows of reasonable size; label nameless windows with WM_CLASS and XID
+            if geom and geom["width"] > 1 and geom["height"] > 1:
+                if not title.strip():
+                    wm_class = _get_window_class(child)
+                    title = f"{wm_class} ({hex(child.id)})" if wm_class else f"[Untitled window {hex(child.id)}]"
                 windows.append(
                     {
                         "id": child.id,
