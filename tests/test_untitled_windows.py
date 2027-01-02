@@ -18,7 +18,14 @@ def _load_macos_with_fake_quartz(monkeypatch, windows):
         kCGWindowOwnerPID="pid",
         kCGWindowBounds="bounds",
         kCGWindowLayer="layer",
+        kCGWindowAlpha="alpha",
+        kCGWindowIsOnscreen="onscreen",
         CGWindowListCopyWindowInfo=lambda _opts, _id: windows,
+        CGGetActiveDisplayList=lambda _max, _ids, _cnt: (0, [1], 1),
+        CGDisplayBounds=lambda _id: SimpleNamespace(
+            origin=SimpleNamespace(x=0, y=0),
+            size=SimpleNamespace(width=1920, height=1080),
+        ),
     )
     fake_quartz = types.ModuleType("Quartz")
     fake_quartz.CoreGraphics = fake_cg
@@ -73,6 +80,8 @@ def test_macos_includes_untitled_windows_with_fallback_label(monkeypatch):
             "owner": "GameApp",
             "pid": 999,
             "layer": 0,
+            "alpha": 1.0,
+            "onscreen": True,
             "bounds": {"X": 0, "Y": 0, "Width": 800, "Height": 600},
         },
         {
@@ -81,6 +90,8 @@ def test_macos_includes_untitled_windows_with_fallback_label(monkeypatch):
             "owner": "",
             "pid": 999,
             "layer": 0,
+            "alpha": 1.0,
+            "onscreen": True,
             "bounds": {"X": 0, "Y": 0, "Width": 640, "Height": 480},
         },
         {
@@ -89,6 +100,8 @@ def test_macos_includes_untitled_windows_with_fallback_label(monkeypatch):
             "owner": "HiddenHelper",
             "pid": 999,
             "layer": 0,
+            "alpha": 1.0,
+            "onscreen": True,
             "bounds": {"X": 0, "Y": 0, "Width": 0, "Height": 0},
         },
         {
@@ -97,7 +110,49 @@ def test_macos_includes_untitled_windows_with_fallback_label(monkeypatch):
             "owner": "Editor",
             "pid": 999,
             "layer": 0,
+            "alpha": 0.0,
+            "onscreen": False,
             "bounds": {"X": 0, "Y": 0, "Width": 800, "Height": 600},
+        },
+        {
+            "id": 0x105,
+            "name": "",
+            "owner": "TransparentHelper",
+            "pid": 999,
+            "layer": 0,
+            "alpha": 0.0,
+            "onscreen": True,
+            "bounds": {"X": 0, "Y": 0, "Width": 400, "Height": 400},
+        },
+        {
+            "id": 0x106,
+            "name": "",
+            "owner": "TinyHelper",
+            "pid": 999,
+            "layer": 0,
+            "alpha": 1.0,
+            "onscreen": True,
+            "bounds": {"X": 0, "Y": 0, "Width": 50, "Height": 50},
+        },
+        {
+            "id": 0x107,
+            "name": "",
+            "owner": "OffscreenHelper",
+            "pid": 999,
+            "layer": 0,
+            "alpha": 1.0,
+            "onscreen": False,
+            "bounds": {"X": 100, "Y": 100, "Width": 400, "Height": 300},
+        },
+        {
+            "id": 0x108,
+            "name": "",
+            "owner": "FullscreenGame",
+            "pid": 999,
+            "layer": 0,
+            "alpha": 1.0,
+            "onscreen": False,
+            "bounds": {"X": 0, "Y": 0, "Width": 1920, "Height": 1080},
         },
     ]
     macos = _load_macos_with_fake_quartz(monkeypatch, windows)
@@ -107,8 +162,10 @@ def test_macos_includes_untitled_windows_with_fallback_label(monkeypatch):
 
     assert "GameApp (0x101)" in titles
     assert "[Untitled window 0x102]" in titles
+    assert "FullscreenGame (0x108)" in titles
     assert "Normal Title" in titles
-    assert all("HiddenHelper" not in t for t in titles)
+    for excluded in ("HiddenHelper", "TransparentHelper", "TinyHelper", "OffscreenHelper"):
+        assert all(excluded not in t for t in titles)
 
 
 def test_linux_x11_includes_untitled_windows_with_fallback_label(monkeypatch):

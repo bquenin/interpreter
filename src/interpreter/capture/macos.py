@@ -47,6 +47,38 @@ def _get_title_bar_height_pixels() -> int:
     return int(title_bar_points * scale)
 
 
+MIN_UNTITLED_WINDOW_SIZE = 100
+
+
+def _get_display_bounds() -> list[tuple[int, int, int, int]]:
+    """Return bounds tuples ``(x, y, width, height)`` for active displays."""
+    err, display_ids, display_count = CG.CGGetActiveDisplayList(16, None, None)
+    if err != 0 or display_count == 0:
+        return []
+    result = []
+    for display_id in display_ids[:display_count]:
+        display_bounds = CG.CGDisplayBounds(display_id)
+        result.append(
+            (
+                int(display_bounds.origin.x),
+                int(display_bounds.origin.y),
+                int(display_bounds.size.width),
+                int(display_bounds.size.height),
+            )
+        )
+    return result
+
+
+def _bounds_cover_display(x: int, y: int, width: int, height: int, displays: list[tuple[int, int, int, int]]) -> bool:
+    """Return True if a window fills one of the active displays (allowing menu bar tolerance)."""
+    center_x = x + width // 2
+    center_y = y + height // 2
+    for dx, dy, dw, dh in displays:
+        if dx <= center_x < dx + dw and dy <= center_y < dy + dh:
+            return x == dx and y <= dy + 50 and width == dw and height >= dh - 50
+    return False
+
+
 def get_window_list() -> list[dict]:
     """Get list of all windows with their properties.
 
@@ -55,6 +87,7 @@ def get_window_list() -> list[dict]:
     """
     windows = []
     own_pid = os.getpid()
+    display_bounds: list[tuple[int, int, int, int]] | None = None
 
     # Use kCGWindowListOptionAll to include windows on other Spaces (e.g., fullscreen apps)
     window_list = CG.CGWindowListCopyWindowInfo(
@@ -67,6 +100,8 @@ def get_window_list() -> list[dict]:
         owner = window.get(CG.kCGWindowOwnerName) or ""
         owner_pid = window.get(CG.kCGWindowOwnerPID, 0)
         bounds = window.get(CG.kCGWindowBounds, {})
+        x = int(bounds.get("X", 0))
+        y = int(bounds.get("Y", 0))
         width = int(bounds.get("Width", 0))
         height = int(bounds.get("Height", 0))
 
@@ -78,7 +113,16 @@ def get_window_list() -> list[dict]:
 
         # Keep nameless windows (e.g., games with an empty title) selectable by
         # labeling them with the owning app name and window ID, matching Windows.
+        # Filter unnamed helper/backing windows strictly so they don't crowd the picker.
         if not title.strip():
+            alpha = window.get(CG.kCGWindowAlpha, 1)
+            if alpha <= 0 or width < MIN_UNTITLED_WINDOW_SIZE or height < MIN_UNTITLED_WINDOW_SIZE:
+                continue
+            if not window.get(CG.kCGWindowIsOnscreen, False):
+                if display_bounds is None:
+                    display_bounds = _get_display_bounds()
+                if not _bounds_cover_display(x, y, width, height, display_bounds):
+                    continue
             title = f"{owner} ({hex(window_id)})" if owner else f"[Untitled window {hex(window_id)}]"
 
         windows.append(
@@ -87,8 +131,8 @@ def get_window_list() -> list[dict]:
                 "title": title,
                 "owner": owner,
                 "bounds": {
-                    "x": int(bounds.get("X", 0)),
-                    "y": int(bounds.get("Y", 0)),
+                    "x": x,
+                    "y": y,
                     "width": width,
                     "height": height,
                 },
