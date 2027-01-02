@@ -655,6 +655,22 @@ def test_refresh_sources_keeps_the_users_unstarted_selection(qapp, monkeypatch):
     assert combo.currentData() == ["device", ["a", "Capture A"]]
 
 
+@pytest.mark.parametrize(
+    ("titles", "expected"),
+    [
+        (["RetroArch", "RetroArch (0x2)"], 0),
+        (["RetroArch (0x2)", "RetroArch"], 1),
+        (["Notepad", "RetroArch - Game"], 1),
+    ],
+)
+def test_refresh_sources_prefers_exact_window_title(qapp, monkeypatch, titles, expected):
+    """An untitled window's "<app> (0x...)" label must not win over the saved window; partial matches still work."""
+    windows = [{"title": title, "id": i, "bounds": {"width": 800, "height": 600}} for i, title in enumerate(titles)]
+    win = _source_window(Config(window_title="RetroArch"), monkeypatch, windows, [])
+    win._refresh_sources()
+    assert win._window_combo.currentData() == ["window", expected]
+
+
 def test_banner_click_during_video_session_is_not_persisted(qapp):
     """Greptile: clicking the (already checked) Banner button while locked must not save Banner."""
     from PySide6.QtWidgets import QPushButton

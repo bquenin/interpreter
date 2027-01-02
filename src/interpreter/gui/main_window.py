@@ -1306,6 +1306,8 @@ class MainWindow(QMainWindow):
             selected_idx = 0
         else:
             self._windows_list = WindowCapture.list_windows()
+            saved_title = self._config.window_title.lower() if self._config.window_title else ""
+            exact_match = -1
             for i, win in enumerate(self._windows_list):
                 title = win.get("title", "Unknown")
                 bounds = win.get("bounds", {})
@@ -1316,8 +1318,14 @@ class MainWindow(QMainWindow):
                 self._window_combo.addItem(f"{title} ({width}x{height})", ("window", i))
 
                 # Auto-select if matches config
-                if self._config.window_title and self._config.window_title.lower() in win.get("title", "").lower():
+                window_title = win.get("title", "").lower()
+                if saved_title and saved_title in window_title:
                     selected_idx = self._window_combo.count() - 1
+                    if window_title == saved_title:
+                        exact_match = selected_idx
+            # An exact title wins: "<app> (0x...)", the label of an untitled window, contains the app's own title
+            if exact_match >= 0:
+                selected_idx = exact_match
 
         devices = list_video_devices()
         if devices:
